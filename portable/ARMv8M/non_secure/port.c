@@ -676,7 +676,7 @@ void vPortConfigureInterruptPriorities( void ) PRIVILEGED_FUNCTION;
              * pending, then clear the IRQ, suppressing the first tick, and correct
              * the reload value to reflect that the second tick period is already
              * underway.  The expected idle time is always at least two ticks. */
-            ulReloadValue = ulSysTickDecrementsLeft + ( ulTimerCountsForOneTick * ( xExpectedIdleTime - 1UL ) );
+            ulReloadValue = ulSysTickDecrementsLeft + ( ulTimerCountsForOneTick * ( xExpectedIdleTime - 1UL ) ) - 1UL;
 
             if( ( portNVIC_INT_CTRL_REG & portNVIC_PEND_SYSTICK_SET_BIT ) != 0 )
             {
@@ -749,16 +749,16 @@ void vPortConfigureInterruptPriorities( void ) PRIVILEGED_FUNCTION;
                  * new SysTick period has started.  Use the SysTick current-value
                  * register to determine how many decrements remain in the new
                  * period.  If we happened to stop SysTick on zero, then there are
-                 * ulReloadValue decrements left, not zero. */
+                 * ulReloadValue + 1 decrements left, not zero. */
                 ulSysTickDecrementsLeft = portNVIC_SYSTICK_CURRENT_VALUE_REG;
                 if( ulSysTickDecrementsLeft == 0 )
                 {
-                    ulSysTickDecrementsLeft = ulReloadValue;
+                    ulSysTickDecrementsLeft = ulReloadValue + 1UL;
                 }
 
                 /* Reset portNVIC_SYSTICK_LOAD_REG with whatever remains of the new
                  * tick period. */
-                ulCalculatedLoadValue = ( ulTimerCountsForOneTick - 1UL ) - ( ulReloadValue - ulSysTickDecrementsLeft );
+                ulCalculatedLoadValue = ( ulTimerCountsForOneTick - 1UL ) - ( ulReloadValue + 1UL - ulSysTickDecrementsLeft );
 
                 /* Don't allow a tiny value, or values that have somehow
                  * underflowed because the post sleep hook did something
@@ -788,11 +788,11 @@ void vPortConfigureInterruptPriorities( void ) PRIVILEGED_FUNCTION;
                     /* If the SysTick is not using the core clock, the current-
                      * value register might still be zero here.  In that case, the
                      * SysTick didn't load from the reload register, and there are
-                     * ulReloadValue decrements remaining in the expected idle
+                     * ulReloadValue + 1 decrements remaining in the expected idle
                      * time, not zero. */
                     if( ulSysTickDecrementsLeft == 0 )
                     {
-                        ulSysTickDecrementsLeft = ulReloadValue;
+                        ulSysTickDecrementsLeft = ulReloadValue + 1UL;
                     }
                 }
                 #endif /* portNVIC_SYSTICK_CLK_BIT_CONFIG */
@@ -807,7 +807,9 @@ void vPortConfigureInterruptPriorities( void ) PRIVILEGED_FUNCTION;
                 ulCompleteTickPeriods = ulCompletedSysTickDecrements / ulTimerCountsForOneTick;
 
                 /* The reload value is set to whatever fraction of a single tick
-                 * period remains. */
+                 * period remains. Omitting "- 1UL" here is a lazy way to avoid
+                 * writing zero to the load register. Writing zero would disable
+                 * the SysTick timer. */
                 portNVIC_SYSTICK_LOAD_REG = ( ( ulCompleteTickPeriods + 1UL ) * ulTimerCountsForOneTick ) - ulCompletedSysTickDecrements;
             }
 
